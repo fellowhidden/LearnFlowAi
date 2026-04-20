@@ -5,6 +5,8 @@ import { generateAndParseJSON } from "@/lib/ai";
 import { courseStructurePrompt } from "@/lib/prompts";
 import type { CourseStructure } from "@/types";
 
+export const dynamic = "force-dynamic";
+
 // GET — list user's courses
 export async function GET() {
   try {

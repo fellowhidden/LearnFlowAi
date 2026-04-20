@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { XP_VALUES, QUIZ_PASS_THRESHOLD } from "@/lib/constants";
 import type { QuizQuestion } from "@/types";
 
+export const dynamic = "force-dynamic";
+
 export async function POST(
   request: NextRequest,
   { params }: { params: { quizId: string } }
