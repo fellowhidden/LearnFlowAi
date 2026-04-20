@@ -1,0 +1,225 @@
+// This is your Prisma schema file
+// Learn more: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ==========================================
+// Enums
+// ==========================================
+
+enum Plan {
+  FREE
+  PRO
+}
+
+enum Level {
+  ABSOLUTE_BEGINNER
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+enum CourseStatus {
+  IN_PROGRESS
+  COMPLETED
+  PAUSED
+}
+
+enum ModuleStatus {
+  LOCKED
+  UNLOCKED
+  COMPLETED
+}
+
+enum ChatRole {
+  USER
+  ASSISTANT
+}
+
+// ==========================================
+// Models
+// ==========================================
+
+model User {
+  id             String    @id @default(uuid())
+  clerkId        String    @unique
+  email          String
+  name           String
+  avatarUrl      String?
+  xp             Int       @default(0)
+  streak         Int       @default(0)
+  lastActiveDate DateTime?
+  plan           Plan      @default(FREE)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  courses      Course[]
+  quizAttempts QuizAttempt[]
+  chatMessages ChatMessage[]
+  badges       UserBadge[]
+
+  @@index([clerkId])
+}
+
+model Topic {
+  id          String  @id @default(uuid())
+  name        String
+  slug        String  @unique
+  description String
+  iconName    String  // Lucide icon name
+  category    String
+
+  courses      Course[]
+  pdfResources PDFResource[]
+
+  @@index([slug])
+  @@index([category])
+}
+
+model Course {
+  id               String       @id @default(uuid())
+  userId           String
+  topicId          String?
+  customTopic      String?
+  level            Level
+  assessmentScore  Json?
+  status           CourseStatus @default(IN_PROGRESS)
+  totalModules     Int          @default(0)
+  completedModules Int          @default(0)
+  xpEarned         Int          @default(0)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic   Topic?   @relation(fields: [topicId], references: [id])
+  modules Module[]
+
+  @@index([userId])
+  @@index([topicId])
+}
+
+model Module {
+  id          String       @id @default(uuid())
+  courseId    String
+  order       Int
+  title       String
+  summary     String
+  keyConcepts String[]     @default([])
+  content     String?      // AI-generated markdown — null until lazy-generated
+  status      ModuleStatus @default(LOCKED)
+  estimatedMinutes Int     @default(15)
+  completedAt DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  course           Course            @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  youtubeResources YouTubeResource[]
+  quiz             Quiz?
+  chatMessages     ChatMessage[]
+
+  @@unique([courseId, order])
+  @@index([courseId])
+}
+
+model YouTubeResource {
+  id           String   @id @default(uuid())
+  moduleId     String
+  videoId      String
+  title        String
+  channelName  String
+  thumbnailUrl String
+  duration     String?
+  publishedAt  DateTime?
+
+  module Module @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+
+  @@index([moduleId])
+}
+
+model PDFResource {
+  id       String   @id @default(uuid())
+  topicId  String
+  title    String
+  author   String?
+  fileUrl  String
+  level    String?
+  tags     String[] @default([])
+
+  topic Topic @relation(fields: [topicId], references: [id])
+
+  @@index([topicId])
+}
+
+model Quiz {
+  id        String   @id @default(uuid())
+  moduleId  String   @unique
+  questions Json     // Array of {question, options[], correctIndex, explanation}
+  createdAt DateTime @default(now())
+
+  module   Module        @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  attempts QuizAttempt[]
+}
+
+model QuizAttempt {
+  id          String   @id @default(uuid())
+  quizId      String
+  userId      String
+  answers     Json     // User's answer indices
+  score       Int      // 0-100
+  passed      Boolean
+  xpEarned    Int      @default(0)
+  completedAt DateTime @default(now())
+
+  quiz Quiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([quizId])
+  @@index([userId])
+}
+
+model ChatMessage {
+  id        String   @id @default(uuid())
+  moduleId  String
+  userId    String
+  role      ChatRole
+  content   String
+  createdAt DateTime @default(now())
+
+  module Module @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([moduleId])
+  @@index([userId])
+}
+
+model Badge {
+  id          String @id @default(uuid())
+  name        String @unique
+  description String
+  iconName    String // Lucide icon name
+  condition   String // e.g., "complete_first_module"
+  xpReward    Int    @default(0)
+
+  users UserBadge[]
+}
+
+model UserBadge {
+  id       String   @id @default(uuid())
+  userId   String
+  badgeId  String
+  earnedAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  badge Badge @relation(fields: [badgeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, badgeId])
+  @@index([userId])
+}
