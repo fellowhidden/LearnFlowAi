@@ -5,7 +5,7 @@ import { Loader2 } from "lucide-react";
 import { useState, useEffect } from "react";
 
 interface LoadingSpinnerProps {
-  messages?: string[];
+  messages?: readonly string[];
   size?: "sm" | "md" | "lg";
 }
 
