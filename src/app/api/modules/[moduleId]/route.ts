@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { generateAIResponse } from "@/lib/ai";
 import { moduleContentPrompt } from "@/lib/prompts";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(
   request: NextRequest,
   { params }: { params: { moduleId: string } }

@@ -4,6 +4,8 @@ import { generateAndParseJSON } from "@/lib/ai";
 import { quizPrompt } from "@/lib/prompts";
 import type { QuizData } from "@/types";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(
   request: NextRequest,
   { params }: { params: { moduleId: string } }
