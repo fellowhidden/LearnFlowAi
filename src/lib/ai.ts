@@ -1,12 +1,12 @@
 // ==========================================
-// AI Client — Ollama (primary) + Claude (fallback)
+// AI Client — Ollama (local) + Groq (cloud free) + Claude (cloud paid)
 // ==========================================
 
 const AI_PROVIDER = process.env.AI_PROVIDER || "ollama";
 const OLLAMA_BASE_URL = process.env.OLLAMA_BASE_URL || "http://localhost:11434";
-const OLLAMA_MODEL = process.env.OLLAMA_MODEL || "llama3";
+const OLLAMA_MODEL = process.env.OLLAMA_MODEL || "llama3.2:latest";
 
-// ---- Ollama Client ----
+// ---- Ollama Client (local) ----
 
 async function ollamaGenerate(prompt: string): Promise<string> {
   const response = await fetch(`${OLLAMA_BASE_URL}/api/generate`, {
@@ -58,7 +58,38 @@ async function ollamaChat(
   return data.message.content;
 }
 
-// ---- Claude Client ----
+// ---- Groq Client (free cloud, uses Llama models) ----
+
+async function groqGenerate(prompt: string): Promise<string> {
+  const apiKey = process.env.GROQ_API_KEY;
+  if (!apiKey) throw new Error("GROQ_API_KEY is not set");
+
+  const model = process.env.GROQ_MODEL || "llama-3.3-70b-versatile";
+
+  const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model,
+      messages: [{ role: "user", content: prompt }],
+      temperature: 0.7,
+      max_tokens: 4096,
+    }),
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`Groq API error: ${response.status} - ${errorText}`);
+  }
+
+  const data = await response.json();
+  return data.choices[0].message.content;
+}
+
+// ---- Claude Client (paid cloud) ----
 
 async function claudeGenerate(prompt: string): Promise<string> {
   const apiKey = process.env.ANTHROPIC_API_KEY;
@@ -92,22 +123,27 @@ async function claudeGenerate(prompt: string): Promise<string> {
 // ---- Unified AI Interface ----
 
 export async function generateAIResponse(prompt: string): Promise<string> {
+  // Try primary provider
   try {
-    if (AI_PROVIDER === "anthropic") {
-      return await claudeGenerate(prompt);
-    }
+    if (AI_PROVIDER === "groq") return await groqGenerate(prompt);
+    if (AI_PROVIDER === "anthropic") return await claudeGenerate(prompt);
     return await ollamaGenerate(prompt);
   } catch (error) {
     console.error(`AI generation failed (${AI_PROVIDER}):`, error);
 
-    // Fallback to the other provider
-    if (AI_PROVIDER === "ollama" && process.env.ANTHROPIC_API_KEY) {
-      console.log("Falling back to Claude...");
-      return await claudeGenerate(prompt);
+    // Fallback chain: Ollama → Groq → Claude
+    if (process.env.GROQ_API_KEY && AI_PROVIDER !== "groq") {
+      console.log("Falling back to Groq...");
+      try { return await groqGenerate(prompt); } catch (e) {
+        console.error("Groq fallback failed:", e);
+      }
     }
-    if (AI_PROVIDER === "anthropic") {
-      console.log("Falling back to Ollama...");
-      return await ollamaGenerate(prompt);
+
+    if (process.env.ANTHROPIC_API_KEY && AI_PROVIDER !== "anthropic") {
+      console.log("Falling back to Claude...");
+      try { return await claudeGenerate(prompt); } catch (e) {
+        console.error("Claude fallback failed:", e);
+      }
     }
 
     throw error;
